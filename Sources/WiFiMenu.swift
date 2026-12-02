@@ -22,6 +22,14 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
     private var lastScan: Date?
     private(set) var scanning = false
     private var submenuOpen = false
+    /// The public address is looked up again after this long, or right away when the network changes.
+    static let publicStaleAfter: TimeInterval = 120
+    /// Replaceable in tests so they never reach the network.
+    var lookupPublicAddress: @Sendable () async -> String? = { await PublicAddress.fetch() }
+    private(set) var publicAddress: String?
+    private var publicChecked: Date?
+    private(set) var publicLoading = false
+    private weak var publicRow: AddressRowView?
 
     override init() {
         super.init()
@@ -36,6 +44,11 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
 
     func update(status: SystemStatus) {
         let powerChanged = status.wifi.powered != self.status.wifi.powered
+        // Another network or a VPN switching on or off changes the address the internet sees.
+        // Signal strength (rssi) changes all the time and is left out.
+        let old = self.status
+        if status.wifi.ssid != old.wifi.ssid || status.wifi.associated != old.wifi.associated
+            || status.wifi.route != old.wifi.route || status.vpn != old.vpn { publicChecked = nil }
         self.status = status
         let wifi = status.wifi
         item.image = NSImage(systemSymbolName: wifi.associated || wifi.route != .ethernet ? wifi.symbol : "wifi",
@@ -63,8 +76,33 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
 
     /// Called when the status menu opens, so results are usually ready before the submenu is shown.
     func prepare() {
+        refreshPublicAddressIfStale()
         guard status.wifi.available else { return }
         scanIfStale()
+    }
+
+    // MARK: Public address
+
+    private var publicPlaceholder: String { publicLoading ? L10n.loadingAddress : L10n.addressUnavailable }
+
+    func refreshPublicAddressIfStale() {
+        guard !publicLoading else { return }
+        if let publicChecked, Date().timeIntervalSince(publicChecked) < Self.publicStaleAfter { return }
+        publicLoading = true
+        if publicAddress == nil { publicRow?.show(address: nil, placeholder: publicPlaceholder) }
+        let lookup = lookupPublicAddress
+        Task { [weak self] in
+            let address = await lookup()
+            self?.finishPublicLookup(address)
+        }
+    }
+
+    func finishPublicLookup(_ address: String?) {
+        publicLoading = false
+        publicAddress = address
+        // A failure is retried on the next menu open instead of waiting out the full interval.
+        publicChecked = address == nil ? nil : Date()
+        publicRow?.show(address: address, placeholder: publicPlaceholder)
     }
 
     @objc private func openNetworkSettings() { onOpenSettings?(.network) }
@@ -104,6 +142,7 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
         submenuOpen = true
         rebuild()
         scanIfStale()
+        refreshPublicAddressIfStale()
     }
     func menuDidClose(_ menu: NSMenu) {
         if menu === submenu { submenuOpen = false }
@@ -116,10 +155,20 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
         let toggle = NSMenuItem()
         toggle.view = WiFiToggleRowView(on: powered) { [weak self] on in self?.setPower(on) }
         submenu.addItem(toggle)
-        if let address = LocalAddress.ipv4(preferring: WiFiService.interfaceName()) {
-            let row = NSMenuItem()
-            row.view = AddressRowView(address: address)
-            submenu.addItem(row)
+        let local = LocalAddress.ipv4(preferring: WiFiService.interfaceName())
+        if local != nil || publicAddress != nil {
+            let publicItem = NSMenuItem()
+            let row = AddressRowView(title: L10n.publicIP, address: publicAddress, placeholder: publicPlaceholder)
+            publicItem.view = row
+            publicRow = row
+            submenu.addItem(publicItem)
+        } else {
+            publicRow = nil
+        }
+        if let local {
+            let localItem = NSMenuItem()
+            localItem.view = AddressRowView(title: L10n.localIP, address: local)
+            submenu.addItem(localItem)
         }
 
         if powered {
@@ -277,24 +326,29 @@ final class WiFiToggleRowView: NSView {
     }
 }
 
-/// "IP Address" with the current address on the right. Clicking copies the address and keeps the menu open,
-/// showing "Copied" for a moment in place of the address.
+/// A title ("Public IP", "Local IP") with an address on the right. Clicking copies the address and keeps the
+/// menu open, showing "Copied" for a moment in place of the address. Without an address it shows `placeholder`.
 final class AddressRowView: NSView {
     static let copiedDuration: TimeInterval = 1.2
-    let address: String
-    private let title = NSTextField(labelWithString: L10n.ipAddress)
+    let titleText: String
+    private(set) var address: String?
+    private var placeholder: String
+    private let title = NSTextField(labelWithString: "")
     private let value = NSTextField(labelWithString: "")
     private var resetGeneration = 0
     override var allowsVibrancy: Bool { true }
 
-    init(address: String) {
-        self.address = address
+    init(title titleText: String, address: String?, placeholder: String = "") {
+        self.titleText = titleText
+        self.placeholder = placeholder
         super.init(frame: NSRect(x: 0, y: 0, width: WiFiMenuController.rowWidth, height: 26))
+        title.stringValue = titleText
         title.font = .systemFont(ofSize: 13)
         value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
         value.textColor = .secondaryLabelColor
         value.alignment = .right
-        value.stringValue = address
+        value.lineBreakMode = .byTruncatingMiddle
+        value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         for view in [title, value] {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
@@ -306,19 +360,28 @@ final class AddressRowView: NSView {
             value.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             value.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
-        toolTip = L10n.clickToCopy
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
-        setAccessibilityLabel(L10n.ipAddress + ", " + address)
-        setAccessibilityHelp(L10n.clickToCopy)
+        show(address: address, placeholder: placeholder)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// The text shown on the right: the address, or "Copied" just after a click.
+    /// The text shown on the right: the address, the placeholder, or "Copied" just after a click.
     var valueText: String { value.stringValue }
 
+    /// Updates the row in place, so a lookup finishing while the menu is open does not rebuild it.
+    func show(address: String?, placeholder: String) {
+        self.address = address
+        self.placeholder = placeholder
+        resetGeneration += 1
+        value.stringValue = address ?? placeholder
+        toolTip = address == nil ? nil : L10n.clickToCopy
+        setAccessibilityLabel(titleText + ", " + (address ?? placeholder))
+        setAccessibilityHelp(address == nil ? nil : L10n.clickToCopy)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        if enclosingMenuItem?.isHighlighted == true {
+        if address != nil, enclosingMenuItem?.isHighlighted == true {
             NSColor.labelColor.withAlphaComponent(0.1).setFill()
             NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 6, yRadius: 6).fill()
         }
@@ -330,9 +393,11 @@ final class AddressRowView: NSView {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         copyAddress()
     }
-    override func accessibilityPerformPress() -> Bool { copyAddress(); return true }
+    override func accessibilityPerformPress() -> Bool { copyAddress() }
 
-    func copyAddress() {
+    @discardableResult
+    func copyAddress() -> Bool {
+        guard let address else { return false }
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(address, forType: .string)
@@ -342,9 +407,10 @@ final class AddressRowView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.copiedDuration) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.resetGeneration == generation else { return }
-                self.value.stringValue = self.address
+                self.value.stringValue = self.address ?? self.placeholder
             }
         }
+        return true
     }
 }
 

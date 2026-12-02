@@ -91,6 +91,35 @@ enum WiFiNetworkList {
     }
 }
 
+/// The address the internet sees: the router's (or the VPN exit's) public address, which no local
+/// interface knows, so it is asked of a plain-text "what is my IP" service.
+enum PublicAddress {
+    static let services = [URL(string: "https://api.ipify.org")!, URL(string: "https://icanhazip.com")!]
+
+    /// Accepts only a bare IPv4 or IPv6 address, so an error page or captive portal is never shown as an IP.
+    static func parse(_ data: Data) -> String? {
+        guard data.count <= 64,
+              let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        var v4 = in_addr(), v6 = in6_addr()
+        return inet_pton(AF_INET, text, &v4) == 1 || inet_pton(AF_INET6, text, &v6) == 1 ? text : nil
+    }
+
+    /// Tries each service in turn; nil when offline or every service fails.
+    static func fetch() async -> String? {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 4
+        configuration.httpAdditionalHeaders = ["User-Agent": "MyDuoBar"]
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        for url in services {
+            guard let (data, response) = try? await session.data(from: url),
+                  (response as? HTTPURLResponse)?.statusCode == 200, let address = parse(data) else { continue }
+            return address
+        }
+        return nil
+    }
+}
+
 /// The Mac's IPv4 address on the local network, read from the kernel's interface list.
 enum LocalAddress {
     /// Prefers `interface` (the Wi-Fi interface), then any other Ethernet-style interface, so a wired Mac

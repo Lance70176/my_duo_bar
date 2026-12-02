@@ -282,7 +282,10 @@ enum L10n {
     static var noKnownNetworksNearby: String { pick("附近沒有已知的網路", "No Known Networks Nearby", "近くに既知のネットワークはありません") }
     static var allowNetworkNames: String { pick("允許顯示網路名稱…", "Allow Network Names…", "ネットワーク名の表示を許可…") }
     static var secured: String { pick("需要密碼", "Secured", "パスワード保護") }
-    static var ipAddress: String { pick("IP 位址", "IP Address", "IP アドレス") }
+    static var publicIP: String { pick("公開 IP", "Public IP", "パブリック IP") }
+    static var localIP: String { pick("區域 IP", "Local IP", "ローカル IP") }
+    static var loadingAddress: String { pick("讀取中…", "Loading…", "読み込み中…") }
+    static var addressUnavailable: String { pick("無法取得", "Unavailable", "取得できません") }
     static var copied: String { pick("已複製", "Copied", "コピーしました") }
     static var clickToCopy: String { pick("按一下即可複製", "Click to copy", "クリックしてコピー") }
     static var wifiPower: String { pick("Wi-Fi 開關", "Wi-Fi Power", "Wi-Fi のオン/オフ") }

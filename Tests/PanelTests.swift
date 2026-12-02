@@ -14,7 +14,27 @@ import CoreAudio
 
         L10n.overrideForTesting(.zhHant)
         let wifiMenu = WiFiMenuController()
+        wifiMenu.lookupPublicAddress = { nil }
         wifiMenu.onOpenSettings = { opened.append($0) }
+        do {
+            let row = AddressRowView(title: "公開 IP", address: nil, placeholder: "讀取中…")
+            check(row.valueText == "讀取中…" && !row.copyAddress(), "a row without an address shows the placeholder and copies nothing")
+            let savedClipboard = NSPasteboard.general.string(forType: .string)
+            defer {
+                NSPasteboard.general.clearContents()
+                if let savedClipboard { NSPasteboard.general.setString(savedClipboard, forType: .string) }
+            }
+            row.show(address: "122.116.54.124", placeholder: "無法取得")
+            check(row.valueText == "122.116.54.124" && row.copyAddress() && row.valueText == "已複製"
+                  && NSPasteboard.general.string(forType: .string) == "122.116.54.124", "clicking a row copies its address")
+            wifiMenu.finishPublicLookup("122.116.54.124")
+            wifiMenu.rebuild()
+            let rows = wifiMenu.submenu.items.compactMap { $0.view as? AddressRowView }
+            check(rows.first?.titleText == "公開 IP" && rows.first?.address == "122.116.54.124",
+                  "the public address is shown first under the Wi-Fi switch")
+            wifiMenu.finishPublicLookup(nil)
+            check(rows.first?.valueText == "無法取得", "a failed lookup updates the open row in place")
+        }
         var wired = SystemStatus(); wired.wifi.route = .ethernet
         wifiMenu.update(status: wired)
         check(wifiMenu.item.submenu == nil && wifiMenu.item.action != nil, "a Mac without Wi-Fi hardware gets a plain item")

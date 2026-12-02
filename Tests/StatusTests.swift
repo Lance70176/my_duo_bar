@@ -64,6 +64,9 @@ import Foundation
         check(LocalAddress.pick(addresses, preferring: "en0") == "192.168.1.20", "the Wi-Fi interface's address wins")
         check(LocalAddress.pick(addresses, preferring: "en1") == "10.0.0.5", "another interface stands in when Wi-Fi has no address")
         check(LocalAddress.pick([(name: "en0", address: "169.254.9.9")], preferring: "en0") == nil, "a link-local address is not shown")
+        check(PublicAddress.parse(Data("122.116.54.124\n".utf8)) == "122.116.54.124", "a plain-text public IPv4 address is read")
+        check(PublicAddress.parse(Data("2001:db8::1".utf8)) == "2001:db8::1", "a public IPv6 address is read")
+        check(PublicAddress.parse(Data("<html>blocked</html>".utf8)) == nil, "an error or captive-portal page is not taken for an address")
         check(LocalAddress.ipv4(preferring: nil).map { $0.split(separator: ".").count == 4 } ?? true, "a live lookup returns a dotted IPv4 address")
         for mask in 0..<8 {
             var s = SystemStatus()
