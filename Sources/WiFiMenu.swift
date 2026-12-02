@@ -116,6 +116,11 @@ final class WiFiMenuController: NSObject, NSMenuDelegate, CLLocationManagerDeleg
         let toggle = NSMenuItem()
         toggle.view = WiFiToggleRowView(on: powered) { [weak self] on in self?.setPower(on) }
         submenu.addItem(toggle)
+        if let address = LocalAddress.ipv4(preferring: WiFiService.interfaceName()) {
+            let row = NSMenuItem()
+            row.view = AddressRowView(address: address)
+            submenu.addItem(row)
+        }
 
         if powered {
             if result?.namesHidden == true {
@@ -269,6 +274,77 @@ final class WiFiToggleRowView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
         toggle.toggle()
+    }
+}
+
+/// "IP Address" with the current address on the right. Clicking copies the address and keeps the menu open,
+/// showing "Copied" for a moment in place of the address.
+final class AddressRowView: NSView {
+    static let copiedDuration: TimeInterval = 1.2
+    let address: String
+    private let title = NSTextField(labelWithString: L10n.ipAddress)
+    private let value = NSTextField(labelWithString: "")
+    private var resetGeneration = 0
+    override var allowsVibrancy: Bool { true }
+
+    init(address: String) {
+        self.address = address
+        super.init(frame: NSRect(x: 0, y: 0, width: WiFiMenuController.rowWidth, height: 26))
+        title.font = .systemFont(ofSize: 13)
+        value.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        value.textColor = .secondaryLabelColor
+        value.alignment = .right
+        value.stringValue = address
+        for view in [title, value] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            value.leadingAnchor.constraint(greaterThanOrEqualTo: title.trailingAnchor, constant: 10),
+            value.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            value.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+        toolTip = L10n.clickToCopy
+        setAccessibilityElement(true)
+        setAccessibilityRole(.menuItem)
+        setAccessibilityLabel(L10n.ipAddress + ", " + address)
+        setAccessibilityHelp(L10n.clickToCopy)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// The text shown on the right: the address, or "Copied" just after a click.
+    var valueText: String { value.stringValue }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if enclosingMenuItem?.isHighlighted == true {
+            NSColor.labelColor.withAlphaComponent(0.1).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 5, dy: 1), xRadius: 6, yRadius: 6).fill()
+        }
+        super.draw(dirtyRect)
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        copyAddress()
+    }
+    override func accessibilityPerformPress() -> Bool { copyAddress(); return true }
+
+    func copyAddress() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(address, forType: .string)
+        value.stringValue = L10n.copied
+        resetGeneration += 1
+        let generation = resetGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.copiedDuration) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.resetGeneration == generation else { return }
+                self.value.stringValue = self.address
+            }
+        }
     }
 }
 

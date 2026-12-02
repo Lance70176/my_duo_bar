@@ -60,6 +60,11 @@ import Foundation
     static func main() {
         // String checks below are written in Traditional Chinese; pin it so the host language doesn't matter.
         L10n.overrideForTesting(.zhHant)
+        let addresses = [(name: "en7", address: "10.0.0.5"), (name: "en0", address: "192.168.1.20"), (name: "en8", address: "169.254.3.4")]
+        check(LocalAddress.pick(addresses, preferring: "en0") == "192.168.1.20", "the Wi-Fi interface's address wins")
+        check(LocalAddress.pick(addresses, preferring: "en1") == "10.0.0.5", "another interface stands in when Wi-Fi has no address")
+        check(LocalAddress.pick([(name: "en0", address: "169.254.9.9")], preferring: "en0") == nil, "a link-local address is not shown")
+        check(LocalAddress.ipv4(preferring: nil).map { $0.split(separator: ".").count == 4 } ?? true, "a live lookup returns a dotted IPv4 address")
         for mask in 0..<8 {
             var s = SystemStatus()
             s.vpn.names = mask & 1 == 0 ? [] : ["VPN"]

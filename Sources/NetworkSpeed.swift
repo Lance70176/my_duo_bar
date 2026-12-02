@@ -54,9 +54,11 @@ struct InterfaceCounters: Equatable {
     }
 }
 
-/// Samples the counters once a second while enabled; stops while the Mac sleeps.
+/// Samples the counters every `interval` seconds while enabled; stops while the Mac sleeps.
+/// Each redraw of the speed text makes AppKit re-snapshot the status item on every screen, so it stays slow.
 @MainActor
 final class NetworkSpeedMonitor {
+    static let interval: TimeInterval = 5
     var onChange: ((NetworkSpeed) -> Void)?
     private(set) var speed = NetworkSpeed()
     private var timer: Timer?
@@ -67,10 +69,10 @@ final class NetworkSpeedMonitor {
     func start() {
         guard timer == nil else { return }
         last = (InterfaceCounters.read(), ProcessInfo.processInfo.systemUptime)
-        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }
         }
-        timer.tolerance = 0.1
+        timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }

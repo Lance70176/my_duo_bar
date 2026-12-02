@@ -22,6 +22,9 @@ enum WiFiService {
             currentRSSI: associated ? interface.rssiValue() : nil)
     }
 
+    /// The BSD name of the Wi-Fi interface, usually "en0". Cheap: it does not talk to the hardware.
+    static func interfaceName() -> String? { CWWiFiClient.shared().interface()?.interfaceName }
+
     /// Returns false when macOS refuses the change (for example, a managed Mac).
     static func setPower(_ on: Bool) -> Bool {
         guard let interface = CWWiFiClient.shared().interface() else { return false }

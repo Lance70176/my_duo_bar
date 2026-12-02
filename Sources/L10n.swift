@@ -282,6 +282,9 @@ enum L10n {
     static var noKnownNetworksNearby: String { pick("附近沒有已知的網路", "No Known Networks Nearby", "近くに既知のネットワークはありません") }
     static var allowNetworkNames: String { pick("允許顯示網路名稱…", "Allow Network Names…", "ネットワーク名の表示を許可…") }
     static var secured: String { pick("需要密碼", "Secured", "パスワード保護") }
+    static var ipAddress: String { pick("IP 位址", "IP Address", "IP アドレス") }
+    static var copied: String { pick("已複製", "Copied", "コピーしました") }
+    static var clickToCopy: String { pick("按一下即可複製", "Click to copy", "クリックしてコピー") }
     static var wifiPower: String { pick("Wi-Fi 開關", "Wi-Fi Power", "Wi-Fi のオン/オフ") }
 
     // MARK: VPN submenu
@@ -395,9 +398,9 @@ enum L10n {
     static var alternateCenter: String { pick("切換顯示 Wi-Fi 與電量百分比", "Alternate Wi-Fi and battery percentage", "Wi-Fi とバッテリー残量を切り替えて表示") }
     static var networkSpeed: String { pick("網路速度", "Network Speed", "ネットワーク速度") }
     static var networkSpeedNote: String {
-        pick("在圖示右側用兩行小字顯示每秒上傳（↑）與下載（↓）量，每秒更新一次。",
-             "Shows upload (↑) and download (↓) per second in two small lines to the right of the icon, updated every second.",
-             "アイコンの右側に、毎秒のアップロード（↑）とダウンロード（↓）量を 2 行の小さな文字で表示し、毎秒更新します。")
+        pick("在圖示右側用兩行小字顯示每秒上傳（↑）與下載（↓）量，每 5 秒更新一次。",
+             "Shows upload (↑) and download (↓) per second in two small lines to the right of the icon, updated every 5 seconds.",
+             "アイコンの右側に、毎秒のアップロード（↑）とダウンロード（↓）量を 2 行の小さな文字で表示し、5 秒ごとに更新します。")
     }
     static var showNetworkSpeed: String { pick("在圖示旁顯示上傳與下載速度", "Show upload and download speed beside the icon", "アイコンの横にアップロードとダウンロードの速度を表示") }
     static var tidyMenuBar: String { pick("整理系統選單列", "Tidy the Menu Bar", "メニューバーを整理") }

@@ -90,3 +90,32 @@ enum WiFiNetworkList {
         return result
     }
 }
+
+/// The Mac's IPv4 address on the local network, read from the kernel's interface list.
+enum LocalAddress {
+    /// Prefers `interface` (the Wi-Fi interface), then any other Ethernet-style interface, so a wired Mac
+    /// still shows an address. Link-local 169.254.x.x addresses mean no DHCP lease and are skipped.
+    static func ipv4(preferring interface: String?) -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return nil }
+        defer { freeifaddrs(list) }
+        var found: [(name: String, address: String)] = []
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let entry = pointer.pointee
+            guard let address = entry.ifa_addr, address.pointee.sa_family == UInt8(AF_INET),
+                  entry.ifa_flags & UInt32(IFF_UP) != 0, entry.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
+            let name = String(cString: entry.ifa_name)
+            guard name.hasPrefix("en") else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
+                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            found.append((name, String(decoding: host.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)))
+        }
+        return pick(found, preferring: interface)
+    }
+
+    static func pick(_ found: [(name: String, address: String)], preferring interface: String?) -> String? {
+        let usable = found.filter { !$0.address.hasPrefix("169.254.") }
+        return (usable.first { $0.name == interface } ?? usable.first)?.address
+    }
+}

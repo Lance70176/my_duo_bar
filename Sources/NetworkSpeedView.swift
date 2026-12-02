@@ -6,9 +6,16 @@ final class NetworkSpeedView: NSView {
     static let width: CGFloat = 50
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 9, weight: .medium)
 
+    /// Redraws only when the rounded text changes: raw byte rates differ on nearly every sample,
+    /// and each redraw costs a snapshot of the whole status item per screen.
     var speed = NetworkSpeed() {
-        didSet { if speed != oldValue { needsDisplay = true } }
+        didSet {
+            let next = Self.lines(for: speed)
+            guard next != shown else { return }
+            shown = next; needsDisplay = true
+        }
     }
+    private var shown = NetworkSpeedView.lines(for: NetworkSpeed())
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -18,7 +25,7 @@ final class NetworkSpeedView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         let attributes: [NSAttributedString.Key: Any] = [.font: Self.font, .foregroundColor: NSColor.labelColor]
-        let (upload, download) = Self.lines(for: speed)
+        let (upload, download) = shown
         let lineHeight = ceil(Self.font.ascender - Self.font.descender)
         let top = bounds.midY + lineHeight - 1
         for (index, text) in [upload, download].enumerated() {
