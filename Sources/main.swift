@@ -61,10 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.autoenablesItems = false
         let header = NSMenuItem(); header.view = panelHeader; menu.addItem(header)
         menu.addItem(wifiMenu.item)
+        menu.addItem(vpnMenu.item)
         menu.addItem(batteryMenu.item)
         menu.addItem(sleepMenu.item)
         menu.addItem(smartQuitMenu.item)
-        menu.addItem(vpnMenu.item)
         menu.addItem(bluetoothMenu.item)
         menu.addItem(soundMenu.item)
         menu.addItem(.separator())
